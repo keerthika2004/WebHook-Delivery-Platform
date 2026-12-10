@@ -4,9 +4,6 @@
          xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 https://maven.apache.org/xsd/maven-4.0.0.xsd">
     <modelVersion>4.0.0</modelVersion>
 
-    <!-- Spring Boot's parent POM gives us tested, compatible versions for Spring,
-         Kafka, Redis, Postgres, Flyway, HttpClient 5, JUnit 5, and Testcontainers
-         so we don't have to guess version numbers by hand. -->
     <parent>
         <groupId>org.springframework.boot</groupId>
         <artifactId>spring-boot-starter-parent</artifactId>
@@ -17,7 +14,6 @@
     <groupId>dev.hooklane</groupId>
     <artifactId>hooklane-parent</artifactId>
     <version>0.1.0-SNAPSHOT</version>
-    <!-- packaging=pom means this root project is an organizer for sub-modules, not a JAR itself -->
     <packaging>pom</packaging>
 
     <name>Hooklane</name>
@@ -33,9 +29,10 @@
     <properties>
         <java.version>21</java.version>
         <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
+        <jacoco.version>0.8.12</jacoco.version>
+        <spring-ai.version>1.0.0</spring-ai.version>
     </properties>
 
-    <!-- Let sub-modules depend on webhook-common without repeating <version> everywhere -->
     <dependencyManagement>
         <dependencies>
             <dependency>
@@ -43,6 +40,46 @@
                 <artifactId>webhook-common</artifactId>
                 <version>${project.version}</version>
             </dependency>
+            <dependency>
+                <groupId>org.springframework.ai</groupId>
+                <artifactId>spring-ai-bom</artifactId>
+                <version>${spring-ai.version}</version>
+                <type>pom</type>
+                <scope>import</scope>
+            </dependency>
         </dependencies>
     </dependencyManagement>
+
+    <build>
+        <pluginManagement>
+            <plugins>
+                <plugin>
+                    <groupId>org.jacoco</groupId>
+                    <artifactId>jacoco-maven-plugin</artifactId>
+                    <version>${jacoco.version}</version>
+                </plugin>
+            </plugins>
+        </pluginManagement>
+        <plugins>
+            <plugin>
+                <groupId>org.jacoco</groupId>
+                <artifactId>jacoco-maven-plugin</artifactId>
+                <executions>
+                    <execution>
+                        <id>prepare-agent</id>
+                        <goals>
+                            <goal>prepare-agent</goal>
+                        </goals>
+                    </execution>
+                    <execution>
+                        <id>report</id>
+                        <phase>test</phase>
+                        <goals>
+                            <goal>report</goal>
+                        </goals>
+                    </execution>
+                </executions>
+            </plugin>
+        </plugins>
+    </build>
 </project>
