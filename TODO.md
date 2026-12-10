@@ -21,12 +21,12 @@
 - [x] Milestone 1 tests & zero-loss crash test script
 
 ## Milestone 2 — Fault Isolation, Non-Blocking Retries, Circuit Breaker & DLQ Replay
-- [ ] Per-endpoint bulkheading (concurrency semaphore + connection pool limits + strict timeouts)
-- [ ] Shared Redis Lua Circuit Breaker (`CLOSED` -> `OPEN` -> `HALF_OPEN`)
-- [ ] Per-endpoint Redis Lua Token-Bucket Rate Limiter
-- [ ] Non-blocking Kafka retry topics (`retry-0`..`retry-4`) with exponential backoff + DLT routing
-- [ ] Rate-limited DLQ replay API & throttled replay job
-- [ ] Milestone 2 tests & noisy-neighbor isolation verification
+- [x] Per-endpoint bulkheading (concurrency semaphore + connection pool limits + strict timeouts)
+- [x] Shared Redis Lua Circuit Breaker (`CLOSED` -> `OPEN` -> `HALF_OPEN`)
+- [x] Per-endpoint Redis Lua Token-Bucket Rate Limiter
+- [x] Non-blocking Kafka retry topics (`retry-0`..`retry-4`) with exponential backoff + DLT routing
+- [x] Rate-limited DLQ replay API & throttled replay job
+- [x] Milestone 2 tests & noisy-neighbor isolation verification
 
 ## Milestone 3 — Zero-Downtime Secret Rotation, Live SSE & Spring AI RCA
 - [ ] Zero-downtime HMAC secret rotation endpoint with grace period & dual-signature delivery

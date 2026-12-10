@@ -6,13 +6,18 @@ import dev.hooklane.common.kafka.WebhookTopics;
 import dev.hooklane.common.model.AttemptOutcome;
 import dev.hooklane.common.model.DeliveryJob;
 import dev.hooklane.common.model.DeliveryStatus;
+import dev.hooklane.worker.config.WorkerProperties;
 import dev.hooklane.worker.domain.EndpointSnapshot;
 import dev.hooklane.worker.repository.WorkerRepository;
+import dev.hooklane.worker.resilience.EndpointBulkhead;
+import dev.hooklane.worker.resilience.RedisCircuitBreaker;
+import dev.hooklane.worker.resilience.RedisTokenBucketRateLimiter;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.kafka.core.KafkaTemplate;
 import org.springframework.stereotype.Service;
 
+import java.time.Duration;
 import java.time.Instant;
 import java.util.Optional;
 import java.util.concurrent.TimeUnit;
@@ -26,17 +31,29 @@ public class DeliveryProcessor {
     private final HttpWebhookDispatcher dispatcher;
     private final KafkaTemplate<String, String> kafkaTemplate;
     private final ObjectMapper objectMapper;
+    private final RedisCircuitBreaker circuitBreaker;
+    private final RedisTokenBucketRateLimiter rateLimiter;
+    private final EndpointBulkhead bulkhead;
+    private final WorkerProperties properties;
 
     public DeliveryProcessor(
             WorkerRepository workerRepository,
             HttpWebhookDispatcher dispatcher,
             KafkaTemplate<String, String> kafkaTemplate,
-            ObjectMapper objectMapper
+            ObjectMapper objectMapper,
+            RedisCircuitBreaker circuitBreaker,
+            RedisTokenBucketRateLimiter rateLimiter,
+            EndpointBulkhead bulkhead,
+            WorkerProperties properties
     ) {
         this.workerRepository = workerRepository;
         this.dispatcher = dispatcher;
         this.kafkaTemplate = kafkaTemplate;
         this.objectMapper = objectMapper;
+        this.circuitBreaker = circuitBreaker;
+        this.rateLimiter = rateLimiter;
+        this.bulkhead = bulkhead;
+        this.properties = properties;
     }
 
     public HttpWebhookDispatcher.DispatchResult process(DeliveryJob job) {
@@ -46,52 +63,144 @@ public class DeliveryProcessor {
         Optional<EndpointSnapshot> endpointOpt = workerRepository.findEndpointById(job.endpointId());
         if (endpointOpt.isEmpty() || !endpointOpt.get().enabled()) {
             String reason = endpointOpt.isEmpty() ? "Endpoint deleted" : "Endpoint disabled";
-            workerRepository.recordAttempt(
-                    job.deliveryId(), job.endpointId(), attemptNumber,
-                    AttemptOutcome.PERMANENT_FAILURE, null, 0L, null, reason, now
-            );
-            workerRepository.updateDeliveryStatus(
-                    job.deliveryId(), DeliveryStatus.DEAD, attemptNumber, null, null, reason, now
-            );
-            publishToTopic(WebhookTopics.DELIVERIES_DLT, job.endpointId().toString(), serializeJob(job));
-            return new HttpWebhookDispatcher.DispatchResult(AttemptOutcome.PERMANENT_FAILURE, null, 0L, null, reason);
+            return markDead(job, attemptNumber, AttemptOutcome.PERMANENT_FAILURE, null, 0L, null, reason, now);
         }
 
         EndpointSnapshot endpoint = endpointOpt.get();
-        HttpWebhookDispatcher.DispatchResult result = dispatcher.dispatch(job, endpoint);
 
-        workerRepository.recordAttempt(
-                job.deliveryId(),
-                job.endpointId(),
-                attemptNumber,
-                result.outcome(),
-                result.httpStatus(),
-                result.latencyMs(),
-                result.responseBodySnippet(),
-                result.errorMessage(),
-                Instant.now()
-        );
+        // Layer 1: Shared Redis Circuit Breaker across all worker pods
+        RedisCircuitBreaker.State cbState = circuitBreaker.checkAndPermit(endpoint.id());
+        if (cbState == RedisCircuitBreaker.State.OPEN) {
+            return scheduleRetryOrDead(
+                    job, attemptNumber, AttemptOutcome.CIRCUIT_OPEN,
+                    null, 0L, null, "Circuit breaker OPEN for endpoint " + endpoint.id(), now
+            );
+        }
 
+        // Layer 2: Per-endpoint Redis Token-Bucket rate limiter
+        if (!rateLimiter.tryConsume(endpoint.id(), endpoint.rateLimitPerSec())) {
+            return scheduleRetryOrDead(
+                    job, attemptNumber, AttemptOutcome.RATE_LIMITED,
+                    429, 0L, null, "Endpoint rate limit exceeded (" + endpoint.rateLimitPerSec() + "/s)", now
+            );
+        }
+
+        // Layer 3: Per-endpoint concurrency bulkhead so hanging endpoints never starve healthy traffic
+        int maxConc = endpoint.maxConcurrency() > 0
+                ? endpoint.maxConcurrency()
+                : properties.defaultMaxConcurrencyPerEndpoint();
+        if (!bulkhead.tryAcquire(endpoint.id(), maxConc)) {
+            return scheduleRetryOrDead(
+                    job, attemptNumber, AttemptOutcome.RATE_LIMITED,
+                    null, 0L, null, "Per-endpoint concurrency bulkhead saturated (" + maxConc + ")", now
+            );
+        }
+
+        HttpWebhookDispatcher.DispatchResult result;
+        try {
+            result = dispatcher.dispatch(job, endpoint);
+        } finally {
+            bulkhead.release(endpoint.id());
+        }
+
+        Instant finishedAt = Instant.now();
         if (result.outcome() == AttemptOutcome.SUCCEEDED) {
+            circuitBreaker.recordSuccess(endpoint.id());
+            workerRepository.recordAttempt(
+                    job.deliveryId(), job.endpointId(), attemptNumber,
+                    AttemptOutcome.SUCCEEDED, result.httpStatus(), result.latencyMs(),
+                    result.responseBodySnippet(), null, finishedAt
+            );
             workerRepository.updateDeliveryStatus(
                     job.deliveryId(), DeliveryStatus.SUCCEEDED, attemptNumber, null,
-                    result.httpStatus(), null, Instant.now()
+                    result.httpStatus(), null, finishedAt
             );
             return result;
         }
 
-        // Permanent failure or SSRF blocked -> straight to DEAD + DLT
-        workerRepository.updateDeliveryStatus(
-                job.deliveryId(), DeliveryStatus.DEAD, attemptNumber, null,
-                result.httpStatus(), result.errorMessage(), Instant.now()
+        if (result.outcome() == AttemptOutcome.RETRYABLE_FAILURE) {
+            circuitBreaker.recordFailure(endpoint.id());
+            return scheduleRetryOrDead(
+                    job, attemptNumber, AttemptOutcome.RETRYABLE_FAILURE,
+                    result.httpStatus(), result.latencyMs(), result.responseBodySnippet(),
+                    result.errorMessage(), finishedAt
+            );
+        }
+
+        // Permanent 4xx / SSRF blocked -> straight to DEAD + DLT without wasting retries
+        return markDead(
+                job, attemptNumber, result.outcome(),
+                result.httpStatus(), result.latencyMs(), result.responseBodySnippet(),
+                result.errorMessage(), finishedAt
         );
-        publishToTopic(WebhookTopics.DELIVERIES_DLT, job.endpointId().toString(), serializeJob(job));
-        return result;
     }
 
     public void publishPoisonPillToDlt(String key, String rawPayload, String errorReason) {
         log.error("Poison-pill message routed to DLT (key={}): {}", key, errorReason);
         publishToTopic(WebhookTopics.DELIVERIES_DLT, key == null ? "poison-pill" : key, rawPayload == null ? "" : rawPayload);
+    }
+
+    private HttpWebhookDispatcher.DispatchResult scheduleRetryOrDead(
+            DeliveryJob job,
+            int attemptNumber,
+            AttemptOutcome outcome,
+            Integer httpStatus,
+            long latencyMs,
+            String snippet,
+            String errorMessage,
+            Instant now
+    ) {
+        workerRepository.recordAttempt(
+                job.deliveryId(), job.endpointId(), attemptNumber,
+                outcome, httpStatus, latencyMs, snippet, errorMessage, now
+        );
+
+        int retryTier = job.attempt();
+        if (retryTier < WebhookTopics.MAX_RETRY_TIERS) {
+            Duration delay = WebhookTopics.retryDelayForTier(retryTier);
+            Instant nextRetryAt = now.plus(delay);
+            String retryTopic = WebhookTopics.retryTopicForTier(retryTier);
+            DeliveryJob nextJob = job.withNextAttempt(attemptNumber, nextRetryAt);
+
+            workerRepository.updateDeliveryStatus(
+                    job.deliveryId(), DeliveryStatus.RETRYING, attemptNumber,
+                    nextRetryAt, httpStatus, errorMessage, now
+            );
+            publishToTopic(retryTopic, job.endpointId().toString(), serializeJob(nextJob));
+            log.info("Routed delivery {} (attempt={}) to {} (nextRetryAt={})",
+                    job.deliveryId(), attemptNumber, retryTopic, nextRetryAt);
+        } else {
+            workerRepository.updateDeliveryStatus(
+                    job.deliveryId(), DeliveryStatus.DEAD, attemptNumber,
+                    null, httpStatus, errorMessage, now
+            );
+            publishToTopic(WebhookTopics.DELIVERIES_DLT, job.endpointId().toString(), serializeJob(job));
+            log.warn("Delivery {} exhausted all {} retry tiers; moved to DLT",
+                    job.deliveryId(), WebhookTopics.MAX_RETRY_TIERS);
+        }
+        return new HttpWebhookDispatcher.DispatchResult(outcome, httpStatus, latencyMs, snippet, errorMessage);
+    }
+
+    private HttpWebhookDispatcher.DispatchResult markDead(
+            DeliveryJob job,
+            int attemptNumber,
+            AttemptOutcome outcome,
+            Integer httpStatus,
+            long latencyMs,
+            String snippet,
+            String errorMessage,
+            Instant now
+    ) {
+        workerRepository.recordAttempt(
+                job.deliveryId(), job.endpointId(), attemptNumber,
+                outcome, httpStatus, latencyMs, snippet, errorMessage, now
+        );
+        workerRepository.updateDeliveryStatus(
+                job.deliveryId(), DeliveryStatus.DEAD, attemptNumber,
+                null, httpStatus, errorMessage, now
+        );
+        publishToTopic(WebhookTopics.DELIVERIES_DLT, job.endpointId().toString(), serializeJob(job));
+        return new HttpWebhookDispatcher.DispatchResult(outcome, httpStatus, latencyMs, snippet, errorMessage);
     }
 
     protected void publishToTopic(String topic, String key, String payload) {
