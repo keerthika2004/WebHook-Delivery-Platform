@@ -39,9 +39,9 @@
 - [x] Prometheus + Kafka Exporter + Grafana services in `docker-compose.yml` with provisioned dashboards & SLO alert rules
 
 ## Milestone 5 — Docker, Kubernetes (AWS EKS), KEDA & Graceful Spot Shutdown
-- [ ] Multi-stage slim Java 21 Dockerfiles for `webhook-api`, `webhook-worker`, `chaos-receiver`
-- [ ] Lossless `SIGTERM` graceful shutdown for Kafka workers (AWS Spot 2-minute eviction safe)
-- [ ] Kubernetes manifests for AWS EKS: Deployments, Services, HPA, Spot node affinity/PDB, and KEDA `ScaledObject`
+- [x] Multi-stage slim Java 21 Dockerfiles for `webhook-api`, `webhook-worker`, `chaos-receiver`
+- [x] Lossless `SIGTERM` graceful shutdown for Kafka workers (AWS Spot 2-minute eviction safe)
+- [x] Kubernetes manifests for AWS EKS: Deployments, Services, HPA, Spot node affinity/PDB, and KEDA `ScaledObject`
 
 ## Milestone 6 — k6 Benchmarks, Chaos & Smoke Tests, CI/CD & 85%+ Coverage
 - [ ] JaCoCo >= 85% coverage gate across modules

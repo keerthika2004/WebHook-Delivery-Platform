@@ -61,7 +61,8 @@ class DeliveryProcessorTest {
         processor = new DeliveryProcessor(
                 workerRepository, dispatcher, kafkaTemplate, mapper,
                 circuitBreaker, rateLimiter, bulkhead, props, eventPublisher,
-                new WorkerMetrics(new SimpleMeterRegistry())
+                new WorkerMetrics(new SimpleMeterRegistry()),
+                new GracefulShutdownCoordinator(null)
         );
     }
 

@@ -39,6 +39,7 @@ public class DeliveryProcessor {
     private final WorkerProperties properties;
     private final DeliveryEventPublisher eventPublisher;
     private final WorkerMetrics workerMetrics;
+    private final GracefulShutdownCoordinator shutdownCoordinator;
 
     public DeliveryProcessor(
             WorkerRepository workerRepository,
@@ -50,7 +51,8 @@ public class DeliveryProcessor {
             EndpointBulkhead bulkhead,
             WorkerProperties properties,
             DeliveryEventPublisher eventPublisher,
-            WorkerMetrics workerMetrics
+            WorkerMetrics workerMetrics,
+            GracefulShutdownCoordinator shutdownCoordinator
     ) {
         this.workerRepository = workerRepository;
         this.dispatcher = dispatcher;
@@ -62,9 +64,19 @@ public class DeliveryProcessor {
         this.properties = properties;
         this.eventPublisher = eventPublisher;
         this.workerMetrics = workerMetrics;
+        this.shutdownCoordinator = shutdownCoordinator;
     }
 
     public HttpWebhookDispatcher.DispatchResult process(DeliveryJob job) {
+        shutdownCoordinator.beginDelivery();
+        try {
+            return processInternal(job);
+        } finally {
+            shutdownCoordinator.endDelivery();
+        }
+    }
+
+    private HttpWebhookDispatcher.DispatchResult processInternal(DeliveryJob job) {
         int attemptNumber = job.attempt() + 1;
         Instant now = Instant.now();
 
