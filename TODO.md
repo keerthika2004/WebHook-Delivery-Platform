@@ -44,8 +44,8 @@
 - [x] Kubernetes manifests for AWS EKS: Deployments, Services, HPA, Spot node affinity/PDB, and KEDA `ScaledObject`
 
 ## Milestone 6 — k6 Benchmarks, Chaos & Smoke Tests, CI/CD & 85%+ Coverage
-- [ ] JaCoCo >= 85% coverage gate across modules
-- [ ] k6 load & spike benchmark scripts (`1,200+ events/sec`, `p95 < 110 ms`)
-- [ ] Automated chaos (`kill -9`, noisy-neighbor, poison-pill, `SIGTERM`) & post-deploy smoke test scripts
-- [ ] GitHub Actions CI/CD workflows (build/test/coverage -> Docker build -> staging smoke -> production)
-- [ ] Update `README.md` with architecture & verification instructions
+- [x] JaCoCo >= 85% coverage gate across modules
+- [x] k6 load & spike benchmark scripts (`1,200+ events/sec`, `p95 < 110 ms`)
+- [x] Automated chaos (`kill -9`, noisy-neighbor, poison-pill, `SIGTERM`) & post-deploy smoke test scripts
+- [x] GitHub Actions CI/CD workflows (build/test/coverage -> Docker build -> staging smoke -> production)
+- [x] Update `README.md` with architecture & verification instructions

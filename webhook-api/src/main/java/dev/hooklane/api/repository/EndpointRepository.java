@@ -18,7 +18,9 @@ public class EndpointRepository {
 
     private static final RowMapper<EndpointRecord> MAPPER = (rs, rowNum) -> {
         Array sqlArray = rs.getArray("event_types");
-        List<String> eventTypes = sqlArray == null ? List.of() : Arrays.asList((String[]) sqlArray.getArray());
+        List<String> eventTypes = sqlArray == null
+                ? List.of()
+                : Arrays.stream((Object[]) sqlArray.getArray()).map(Object::toString).toList();
         Timestamp rotationExp = rs.getTimestamp("secret_rotation_expires_at");
         return new EndpointRecord(
                 UUID.fromString(rs.getString("id")),
