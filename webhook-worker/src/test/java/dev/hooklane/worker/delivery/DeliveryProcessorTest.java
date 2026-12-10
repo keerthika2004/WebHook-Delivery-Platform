@@ -8,7 +8,9 @@ import dev.hooklane.common.model.DeliveryJob;
 import dev.hooklane.common.model.DeliveryStatus;
 import dev.hooklane.worker.config.WorkerProperties;
 import dev.hooklane.worker.domain.EndpointSnapshot;
+import dev.hooklane.worker.metrics.WorkerMetrics;
 import dev.hooklane.worker.repository.WorkerRepository;
+import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import dev.hooklane.worker.resilience.EndpointBulkhead;
 import dev.hooklane.worker.resilience.RedisCircuitBreaker;
 import dev.hooklane.worker.resilience.RedisTokenBucketRateLimiter;
@@ -58,7 +60,8 @@ class DeliveryProcessorTest {
         WorkerProperties props = new WorkerProperties(2000, 5000, 200, 10, true, 1024, 10);
         processor = new DeliveryProcessor(
                 workerRepository, dispatcher, kafkaTemplate, mapper,
-                circuitBreaker, rateLimiter, bulkhead, props, eventPublisher
+                circuitBreaker, rateLimiter, bulkhead, props, eventPublisher,
+                new WorkerMetrics(new SimpleMeterRegistry())
         );
     }
 

@@ -1,0 +1,52 @@
+groups:
+  - name: hooklane-slo-alerts
+    rules:
+      - alert: HooklaneHighDeliveryLatencyP95
+        expr: histogram_quantile(0.95, sum(rate(hooklane_delivery_e2e_duration_seconds_bucket[5m])) by (le)) > 0.5
+        for: 2m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Hooklane p95 delivery latency exceeded 500ms SLO"
+          description: "End-to-end p95 delivery latency is {{ $value }}s over the last 5 minutes."
+
+      - alert: HooklaneHighKafkaConsumerLag
+        expr: sum(kafka_consumergroup_lag{consumergroup=~"hooklane-workers.*",topic="webhook.deliveries"}) > 1000
+        for: 2m
+        labels:
+          severity: critical
+        annotations:
+          summary: "Hooklane Kafka consumer lag exceeded 1,000 messages"
+          description: "Verify KEDA scaling and partition count (>= active worker pods)."
+
+      - alert: HooklaneOutboxBacklogGrowing
+        expr: hooklane_outbox_pending > 500
+        for: 1m
+        labels:
+          severity: warning
+        annotations:
+          summary: "PostgreSQL transactional outbox backlog > 500 rows"
+          description: "Outbox relay may be lagging or Kafka broker acks are slow."
+
+      - alert: HooklaneHighEndpointFailureRate
+        expr: |
+          (
+            sum(rate(hooklane_delivery_attempts_total{outcome!="SUCCEEDED"}[5m]))
+            /
+            clamp_min(sum(rate(hooklane_delivery_attempts_total[5m])), 1)
+          ) > 0.05
+        for: 3m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Webhook delivery failure rate exceeded 5%"
+          description: "Inspect failing endpoints via POST /api/v1/endpoints/{id}/diagnose."
+
+      - alert: HooklaneDltSpike
+        expr: sum(increase(hooklane_delivery_dlt_total[10m])) > 50
+        for: 1m
+        labels:
+          severity: critical
+        annotations:
+          summary: "Dead Letter Topic received > 50 failed deliveries in 10 minutes"
+          description: "Check endpoint health and use throttled POST /api/v1/deliveries/replay-dlq after recovery."

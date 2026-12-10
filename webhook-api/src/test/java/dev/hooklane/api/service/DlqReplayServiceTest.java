@@ -4,7 +4,9 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.datatype.jsr310.JavaTimeModule;
 import dev.hooklane.api.domain.DomainRecords.DeliveryRecord;
 import dev.hooklane.api.domain.DomainRecords.EventRecord;
+import dev.hooklane.api.metrics.ApiMetrics;
 import dev.hooklane.api.repository.DeliveryRepository;
+import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import dev.hooklane.api.repository.EndpointRepository;
 import dev.hooklane.api.repository.EventRepository;
 import dev.hooklane.api.repository.OutboxRepository;
@@ -58,7 +60,7 @@ class DlqReplayServiceTest {
             }
         };
         ObjectMapper mapper = new ObjectMapper().registerModule(new JavaTimeModule());
-        service = new DlqReplayService(deliveryRepository, eventRepository, endpointRepository, outboxRepository, tx, mapper) {
+        service = new DlqReplayService(deliveryRepository, eventRepository, endpointRepository, outboxRepository, tx, mapper, new ApiMetrics(new SimpleMeterRegistry())) {
             @Override
             protected void throttleSleep(long intervalMs) {
                 // Avoid real sleep in unit tests

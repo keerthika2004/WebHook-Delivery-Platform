@@ -4,6 +4,7 @@ import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import dev.hooklane.api.domain.DomainRecords.DeliveryRecord;
 import dev.hooklane.api.domain.DomainRecords.EventRecord;
+import dev.hooklane.api.metrics.ApiMetrics;
 import dev.hooklane.api.repository.DeliveryRepository;
 import dev.hooklane.api.repository.EndpointRepository;
 import dev.hooklane.api.repository.EventRepository;
@@ -47,6 +48,7 @@ public class DlqReplayService {
     private final OutboxRepository outboxRepository;
     private final TransactionTemplate transactionTemplate;
     private final ObjectMapper objectMapper;
+    private final ApiMetrics apiMetrics;
 
     public DlqReplayService(
             DeliveryRepository deliveryRepository,
@@ -54,7 +56,8 @@ public class DlqReplayService {
             EndpointRepository endpointRepository,
             OutboxRepository outboxRepository,
             TransactionTemplate transactionTemplate,
-            ObjectMapper objectMapper
+            ObjectMapper objectMapper,
+            ApiMetrics apiMetrics
     ) {
         this.deliveryRepository = deliveryRepository;
         this.eventRepository = eventRepository;
@@ -62,6 +65,7 @@ public class DlqReplayService {
         this.outboxRepository = outboxRepository;
         this.transactionTemplate = transactionTemplate;
         this.objectMapper = objectMapper;
+        this.apiMetrics = apiMetrics;
     }
 
     public DeliveryRecord replaySingle(UUID applicationId, UUID deliveryId) {
@@ -70,7 +74,9 @@ public class DlqReplayService {
         if (original.status() != DeliveryStatus.DEAD) {
             throw new IllegalArgumentException("Only DEAD deliveries can be replayed; current status=" + original.status());
         }
-        return enqueueReplayTransaction(applicationId, original);
+        DeliveryRecord replayed = enqueueReplayTransaction(applicationId, original);
+        apiMetrics.recordDlqReplayed(1);
+        return replayed;
     }
 
     /**
@@ -102,6 +108,7 @@ public class DlqReplayService {
                 throttleSleep(intervalMs);
             }
         }
+        apiMetrics.recordDlqReplayed(replayedIds.size());
         log.info("Throttled DLQ replay enqueued {} deliveries for endpoint {} at {} events/sec",
                 replayedIds.size(), endpointId, safeRate);
         return new BulkReplayResult(endpointId, replayedIds.size(), safeRate, replayedIds);

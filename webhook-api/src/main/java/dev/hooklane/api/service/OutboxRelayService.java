@@ -2,6 +2,7 @@ package dev.hooklane.api.service;
 
 import dev.hooklane.api.config.ApiProperties;
 import dev.hooklane.api.domain.DomainRecords.OutboxRow;
+import dev.hooklane.api.metrics.ApiMetrics;
 import dev.hooklane.api.repository.OutboxRepository;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -24,17 +25,20 @@ public class OutboxRelayService {
     private final KafkaTemplate<String, String> kafkaTemplate;
     private final TransactionTemplate transactionTemplate;
     private final ApiProperties properties;
+    private final ApiMetrics apiMetrics;
 
     public OutboxRelayService(
             OutboxRepository outboxRepository,
             KafkaTemplate<String, String> kafkaTemplate,
             TransactionTemplate transactionTemplate,
-            ApiProperties properties
+            ApiProperties properties,
+            ApiMetrics apiMetrics
     ) {
         this.outboxRepository = outboxRepository;
         this.kafkaTemplate = kafkaTemplate;
         this.transactionTemplate = transactionTemplate;
         this.properties = properties;
+        this.apiMetrics = apiMetrics;
     }
 
     /**
@@ -56,13 +60,16 @@ public class OutboxRelayService {
                     outboxRepository.markPublished(row.id(), Instant.now());
                     publishedCount++;
                 } catch (Exception ex) {
+                    apiMetrics.recordOutboxRelayError();
                     log.error("Failed to relay outbox row {} to topic {}: {}", row.id(), row.topic(), ex.getMessage());
                     // Leave row unpublished so the next poll retries it cleanly
                     break;
                 }
             }
+            apiMetrics.recordOutboxRelayed(publishedCount);
             return publishedCount;
         });
+        apiMetrics.updateOutboxPending(outboxRepository.countUnpublished());
         return relayed == null ? 0 : relayed;
     }
 

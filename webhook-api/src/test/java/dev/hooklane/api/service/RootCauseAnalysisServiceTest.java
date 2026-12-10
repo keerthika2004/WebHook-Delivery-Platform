@@ -4,7 +4,9 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.datatype.jsr310.JavaTimeModule;
 import dev.hooklane.api.domain.DomainRecords.DeliveryAttemptRecord;
 import dev.hooklane.api.domain.DomainRecords.EndpointRecord;
+import dev.hooklane.api.metrics.ApiMetrics;
 import dev.hooklane.api.repository.DeliveryAttemptRepository;
+import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import dev.hooklane.common.model.AttemptOutcome;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -53,7 +55,7 @@ class RootCauseAnalysisServiceTest {
     @BeforeEach
     void setUp() {
         mapper = new ObjectMapper().registerModule(new JavaTimeModule());
-        service = new RootCauseAnalysisService(endpointService, attemptRepository, redisTemplate, mapper, chatModelProvider);
+        service = new RootCauseAnalysisService(endpointService, attemptRepository, redisTemplate, mapper, chatModelProvider, new ApiMetrics(new SimpleMeterRegistry()));
         appId = UUID.randomUUID();
         epId = UUID.randomUUID();
         endpoint = new EndpointRecord(epId, appId, "https://customer.example.com/hook", null, "whsec_1", null, null, true, 100, 10, List.of(), 0L, Instant.now(), Instant.now());

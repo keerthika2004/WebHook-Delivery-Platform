@@ -2,7 +2,9 @@ package dev.hooklane.api.service;
 
 import dev.hooklane.api.config.ApiProperties;
 import dev.hooklane.api.domain.DomainRecords.OutboxRow;
+import dev.hooklane.api.metrics.ApiMetrics;
 import dev.hooklane.api.repository.OutboxRepository;
+import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import dev.hooklane.common.kafka.WebhookTopics;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -47,7 +49,7 @@ class OutboxRelayServiceTest {
             }
         };
         ApiProperties props = new ApiProperties(false, 200, 50, 7, 300, 12, 1);
-        relayService = new OutboxRelayService(outboxRepository, kafkaTemplate, txTemplate, props);
+        relayService = new OutboxRelayService(outboxRepository, kafkaTemplate, txTemplate, props, new ApiMetrics(new SimpleMeterRegistry()));
     }
 
     @Test

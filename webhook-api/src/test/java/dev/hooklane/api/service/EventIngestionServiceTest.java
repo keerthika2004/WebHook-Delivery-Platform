@@ -5,6 +5,8 @@ import com.fasterxml.jackson.datatype.jsr310.JavaTimeModule;
 import dev.hooklane.api.domain.DomainRecords.DeliveryRecord;
 import dev.hooklane.api.domain.DomainRecords.EndpointRecord;
 import dev.hooklane.api.domain.DomainRecords.EventRecord;
+import dev.hooklane.api.metrics.ApiMetrics;
+import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import dev.hooklane.api.repository.DeliveryRepository;
 import dev.hooklane.api.repository.EndpointRepository;
 import dev.hooklane.api.repository.EventRepository;
@@ -49,7 +51,7 @@ class EventIngestionServiceTest {
     @BeforeEach
     void setUp() {
         ObjectMapper mapper = new ObjectMapper().registerModule(new JavaTimeModule());
-        service = new EventIngestionService(eventRepository, endpointRepository, deliveryRepository, outboxRepository, mapper);
+        service = new EventIngestionService(eventRepository, endpointRepository, deliveryRepository, outboxRepository, mapper, new ApiMetrics(new SimpleMeterRegistry()));
     }
 
     @Test

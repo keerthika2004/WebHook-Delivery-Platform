@@ -1,0 +1,51 @@
+{
+  "uid": "hooklane-sli-overview",
+  "title": "Hooklane — Webhook Delivery SLIs & SLOs",
+  "schemaVersion": 39,
+  "version": 1,
+  "refresh": "5s",
+  "panels": [
+    {
+      "id": 1,
+      "type": "timeseries",
+      "title": "SLI 1 — End-to-End Delivery Latency (p50 / p95 / p99)",
+      "gridPos": { "h": 8, "w": 12, "x": 0, "y": 0 },
+      "targets": [
+        { "expr": "histogram_quantile(0.50, sum(rate(hooklane_delivery_e2e_duration_seconds_bucket[1m])) by (le))", "legendFormat": "p50" },
+        { "expr": "histogram_quantile(0.95, sum(rate(hooklane_delivery_e2e_duration_seconds_bucket[1m])) by (le))", "legendFormat": "p95 (SLO < 110ms)" },
+        { "expr": "histogram_quantile(0.99, sum(rate(hooklane_delivery_e2e_duration_seconds_bucket[1m])) by (le))", "legendFormat": "p99" }
+      ]
+    },
+    {
+      "id": 2,
+      "type": "timeseries",
+      "title": "SLI 2 — Kafka Consumer Lag & Outbox Pending",
+      "gridPos": { "h": 8, "w": 12, "x": 12, "y": 0 },
+      "targets": [
+        { "expr": "sum(kafka_consumergroup_lag{consumergroup=~\"hooklane-workers.*\"}) by (topic)", "legendFormat": "lag {{topic}}" },
+        { "expr": "hooklane_outbox_pending", "legendFormat": "postgres outbox pending" }
+      ]
+    },
+    {
+      "id": 3,
+      "type": "timeseries",
+      "title": "SLI 3 — Delivery Outcomes & Failure Rate (events/sec)",
+      "gridPos": { "h": 8, "w": 12, "x": 0, "y": 8 },
+      "targets": [
+        { "expr": "sum(rate(hooklane_delivery_attempts_total[1m])) by (outcome)", "legendFormat": "{{outcome}}" }
+      ]
+    },
+    {
+      "id": 4,
+      "type": "timeseries",
+      "title": "Ingestion Rate, Retries, DLT & Circuit Breakers",
+      "gridPos": { "h": 8, "w": 12, "x": 12, "y": 8 },
+      "targets": [
+        { "expr": "sum(rate(hooklane_events_ingested_total[1m]))", "legendFormat": "ingested/s" },
+        { "expr": "sum(rate(hooklane_delivery_retries_total[1m]))", "legendFormat": "retries/s" },
+        { "expr": "sum(rate(hooklane_delivery_dlt_total[1m]))", "legendFormat": "dlt/s" },
+        { "expr": "sum(rate(hooklane_circuit_breaker_open_total[1m]))", "legendFormat": "circuit_opened/s" }
+      ]
+    }
+  ]
+}

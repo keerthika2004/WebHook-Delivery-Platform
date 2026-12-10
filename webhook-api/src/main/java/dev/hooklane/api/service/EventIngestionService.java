@@ -5,6 +5,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import dev.hooklane.api.domain.DomainRecords.DeliveryRecord;
 import dev.hooklane.api.domain.DomainRecords.EndpointRecord;
 import dev.hooklane.api.domain.DomainRecords.EventRecord;
+import dev.hooklane.api.metrics.ApiMetrics;
 import dev.hooklane.api.repository.DeliveryRepository;
 import dev.hooklane.api.repository.EndpointRepository;
 import dev.hooklane.api.repository.EventRepository;
@@ -31,19 +32,22 @@ public class EventIngestionService {
     private final DeliveryRepository deliveryRepository;
     private final OutboxRepository outboxRepository;
     private final ObjectMapper objectMapper;
+    private final ApiMetrics apiMetrics;
 
     public EventIngestionService(
             EventRepository eventRepository,
             EndpointRepository endpointRepository,
             DeliveryRepository deliveryRepository,
             OutboxRepository outboxRepository,
-            ObjectMapper objectMapper
+            ObjectMapper objectMapper,
+            ApiMetrics apiMetrics
     ) {
         this.eventRepository = eventRepository;
         this.endpointRepository = endpointRepository;
         this.deliveryRepository = deliveryRepository;
         this.outboxRepository = outboxRepository;
         this.objectMapper = objectMapper;
+        this.apiMetrics = apiMetrics;
     }
 
     /**
@@ -64,6 +68,7 @@ public class EventIngestionService {
             Optional<EventRecord> existing = eventRepository.findByApplicationIdAndIdempotencyKey(applicationId, normalizedKey);
             if (existing.isPresent()) {
                 List<DeliveryRecord> existingDeliveries = deliveryRepository.findByEventId(existing.get().id());
+                apiMetrics.recordEventIngested(true);
                 return new IngestResult(existing.get(), existingDeliveries, true);
             }
         }
@@ -100,6 +105,7 @@ public class EventIngestionService {
                     now
             );
         }
+        apiMetrics.recordEventIngested(false);
         return new IngestResult(event, deliveries, false);
     }
 

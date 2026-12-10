@@ -3,6 +3,7 @@ package dev.hooklane.api.service;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import dev.hooklane.api.domain.DomainRecords.DeliveryAttemptRecord;
 import dev.hooklane.api.domain.DomainRecords.EndpointRecord;
+import dev.hooklane.api.metrics.ApiMetrics;
 import dev.hooklane.api.repository.DeliveryAttemptRepository;
 import dev.hooklane.common.model.AttemptOutcome;
 import dev.hooklane.common.security.ApiKeyHasher;
@@ -49,19 +50,22 @@ public class RootCauseAnalysisService {
     private final StringRedisTemplate redisTemplate;
     private final ObjectMapper objectMapper;
     private final ObjectProvider<ChatModel> chatModelProvider;
+    private final ApiMetrics apiMetrics;
 
     public RootCauseAnalysisService(
             EndpointService endpointService,
             DeliveryAttemptRepository attemptRepository,
             StringRedisTemplate redisTemplate,
             ObjectMapper objectMapper,
-            ObjectProvider<ChatModel> chatModelProvider
+            ObjectProvider<ChatModel> chatModelProvider,
+            ApiMetrics apiMetrics
     ) {
         this.endpointService = endpointService;
         this.attemptRepository = attemptRepository;
         this.redisTemplate = redisTemplate;
         this.objectMapper = objectMapper;
         this.chatModelProvider = chatModelProvider;
+        this.apiMetrics = apiMetrics;
     }
 
     public DiagnosisResult diagnoseEndpoint(UUID applicationId, UUID endpointId) {
@@ -83,6 +87,7 @@ public class RootCauseAnalysisService {
         String cacheKey = buildCacheKey(endpointId, failures);
         DiagnosisResult cached = readFromCache(cacheKey);
         if (cached != null) {
+            apiMetrics.recordRcaDiagnosis(cached.source(), true);
             return new DiagnosisResult(
                     cached.endpointId(),
                     cached.summary(),
@@ -100,6 +105,7 @@ public class RootCauseAnalysisService {
         }
 
         writeToCache(cacheKey, result);
+        apiMetrics.recordRcaDiagnosis(result.source(), false);
         return result;
     }
 

@@ -35,8 +35,8 @@
 - [x] Milestone 3 tests
 
 ## Milestone 4 — Observability (Prometheus, Grafana, SLIs/SLOs & Alerts)
-- [ ] Micrometer custom metrics for latency SLIs (`p50`/`p95`/`p99`), lag/outbox depth, failure/retry/DLQ/circuit metrics
-- [ ] Prometheus + Kafka Exporter + Grafana services in `docker-compose.yml` with provisioned dashboards & SLO alert rules
+- [x] Micrometer custom metrics for latency SLIs (`p50`/`p95`/`p99`), lag/outbox depth, failure/retry/DLQ/circuit metrics
+- [x] Prometheus + Kafka Exporter + Grafana services in `docker-compose.yml` with provisioned dashboards & SLO alert rules
 
 ## Milestone 5 — Docker, Kubernetes (AWS EKS), KEDA & Graceful Spot Shutdown
 - [ ] Multi-stage slim Java 21 Dockerfiles for `webhook-api`, `webhook-worker`, `chaos-receiver`

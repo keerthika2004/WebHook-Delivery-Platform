@@ -9,6 +9,7 @@ import dev.hooklane.common.model.DeliveryJob;
 import dev.hooklane.common.model.DeliveryStatus;
 import dev.hooklane.worker.config.WorkerProperties;
 import dev.hooklane.worker.domain.EndpointSnapshot;
+import dev.hooklane.worker.metrics.WorkerMetrics;
 import dev.hooklane.worker.repository.WorkerRepository;
 import dev.hooklane.worker.resilience.EndpointBulkhead;
 import dev.hooklane.worker.resilience.RedisCircuitBreaker;
@@ -37,6 +38,7 @@ public class DeliveryProcessor {
     private final EndpointBulkhead bulkhead;
     private final WorkerProperties properties;
     private final DeliveryEventPublisher eventPublisher;
+    private final WorkerMetrics workerMetrics;
 
     public DeliveryProcessor(
             WorkerRepository workerRepository,
@@ -47,7 +49,8 @@ public class DeliveryProcessor {
             RedisTokenBucketRateLimiter rateLimiter,
             EndpointBulkhead bulkhead,
             WorkerProperties properties,
-            DeliveryEventPublisher eventPublisher
+            DeliveryEventPublisher eventPublisher,
+            WorkerMetrics workerMetrics
     ) {
         this.workerRepository = workerRepository;
         this.dispatcher = dispatcher;
@@ -58,6 +61,7 @@ public class DeliveryProcessor {
         this.bulkhead = bulkhead;
         this.properties = properties;
         this.eventPublisher = eventPublisher;
+        this.workerMetrics = workerMetrics;
     }
 
     public HttpWebhookDispatcher.DispatchResult process(DeliveryJob job) {
@@ -119,12 +123,15 @@ public class DeliveryProcessor {
                     job.deliveryId(), DeliveryStatus.SUCCEEDED, attemptNumber, null,
                     result.httpStatus(), null, finishedAt
             );
+            workerMetrics.recordAttempt(AttemptOutcome.SUCCEEDED, result.httpStatus(), result.latencyMs(), e2eMs(job, finishedAt));
             publishUpdate(job, DeliveryStatus.SUCCEEDED, AttemptOutcome.SUCCEEDED, result.httpStatus(), attemptNumber, result.latencyMs(), null, finishedAt);
             return result;
         }
 
         if (result.outcome() == AttemptOutcome.RETRYABLE_FAILURE) {
-            circuitBreaker.recordFailure(endpoint.id());
+            if (circuitBreaker.recordFailure(endpoint.id()) == RedisCircuitBreaker.State.OPEN) {
+                workerMetrics.recordCircuitBreakerOpened();
+            }
             return scheduleRetryOrDead(
                     job, attemptNumber, AttemptOutcome.RETRYABLE_FAILURE,
                     result.httpStatus(), result.latencyMs(), result.responseBodySnippet(),
@@ -142,6 +149,7 @@ public class DeliveryProcessor {
 
     public void publishPoisonPillToDlt(String key, String rawPayload, String errorReason) {
         log.error("Poison-pill message routed to DLT (key={}): {}", key, errorReason);
+        workerMetrics.recordDlt("poison_pill");
         publishToTopic(WebhookTopics.DELIVERIES_DLT, key == null ? "poison-pill" : key, rawPayload == null ? "" : rawPayload);
     }
 
@@ -159,6 +167,7 @@ public class DeliveryProcessor {
                 job.deliveryId(), job.endpointId(), attemptNumber,
                 outcome, httpStatus, latencyMs, snippet, errorMessage, now
         );
+        workerMetrics.recordAttempt(outcome, httpStatus, latencyMs, e2eMs(job, now));
 
         int retryTier = job.attempt();
         if (retryTier < WebhookTopics.MAX_RETRY_TIERS) {
@@ -172,6 +181,7 @@ public class DeliveryProcessor {
                     nextRetryAt, httpStatus, errorMessage, now
             );
             publishToTopic(retryTopic, job.endpointId().toString(), serializeJob(nextJob));
+            workerMetrics.recordRetryScheduled(retryTier);
             publishUpdate(job, DeliveryStatus.RETRYING, outcome, httpStatus, attemptNumber, latencyMs, errorMessage, now);
             log.info("Routed delivery {} (attempt={}) to {} (nextRetryAt={})",
                     job.deliveryId(), attemptNumber, retryTopic, nextRetryAt);
@@ -181,6 +191,7 @@ public class DeliveryProcessor {
                     null, httpStatus, errorMessage, now
             );
             publishToTopic(WebhookTopics.DELIVERIES_DLT, job.endpointId().toString(), serializeJob(job));
+            workerMetrics.recordDlt("retries_exhausted");
             publishUpdate(job, DeliveryStatus.DEAD, outcome, httpStatus, attemptNumber, latencyMs, errorMessage, now);
             log.warn("Delivery {} exhausted all {} retry tiers; moved to DLT",
                     job.deliveryId(), WebhookTopics.MAX_RETRY_TIERS);
@@ -202,13 +213,22 @@ public class DeliveryProcessor {
                 job.deliveryId(), job.endpointId(), attemptNumber,
                 outcome, httpStatus, latencyMs, snippet, errorMessage, now
         );
+        workerMetrics.recordAttempt(outcome, httpStatus, latencyMs, e2eMs(job, now));
         workerRepository.updateDeliveryStatus(
                 job.deliveryId(), DeliveryStatus.DEAD, attemptNumber,
                 null, httpStatus, errorMessage, now
         );
         publishToTopic(WebhookTopics.DELIVERIES_DLT, job.endpointId().toString(), serializeJob(job));
+        workerMetrics.recordDlt(outcome.name().toLowerCase());
         publishUpdate(job, DeliveryStatus.DEAD, outcome, httpStatus, attemptNumber, latencyMs, errorMessage, now);
         return new HttpWebhookDispatcher.DispatchResult(outcome, httpStatus, latencyMs, snippet, errorMessage);
+    }
+
+    private long e2eMs(DeliveryJob job, Instant now) {
+        if (job.createdAt() == null) {
+            return -1L;
+        }
+        return Math.max(0L, Duration.between(job.createdAt(), now).toMillis());
     }
 
     private void publishUpdate(
