@@ -45,6 +45,8 @@ class DeliveryProcessorTest {
     private RedisCircuitBreaker circuitBreaker;
     @Mock
     private RedisTokenBucketRateLimiter rateLimiter;
+    @Mock
+    private DeliveryEventPublisher eventPublisher;
 
     private EndpointBulkhead bulkhead;
     private DeliveryProcessor processor;
@@ -56,7 +58,7 @@ class DeliveryProcessorTest {
         WorkerProperties props = new WorkerProperties(2000, 5000, 200, 10, true, 1024, 10);
         processor = new DeliveryProcessor(
                 workerRepository, dispatcher, kafkaTemplate, mapper,
-                circuitBreaker, rateLimiter, bulkhead, props
+                circuitBreaker, rateLimiter, bulkhead, props, eventPublisher
         );
     }
 

@@ -29,10 +29,10 @@
 - [x] Milestone 2 tests & noisy-neighbor isolation verification
 
 ## Milestone 3 — Zero-Downtime Secret Rotation, Live SSE & Spring AI RCA
-- [ ] Zero-downtime HMAC secret rotation endpoint with grace period & dual-signature delivery
-- [ ] Redis Pub/Sub -> SSE live delivery stream endpoint
-- [ ] Spring AI Root-Cause Analysis endpoint with Redis TTL cache and deterministic rule-based fallback
-- [ ] Milestone 3 tests
+- [x] Zero-downtime HMAC secret rotation endpoint with grace period & dual-signature delivery
+- [x] Redis Pub/Sub -> SSE live delivery stream endpoint
+- [x] Spring AI Root-Cause Analysis endpoint with Redis TTL cache and deterministic rule-based fallback
+- [x] Milestone 3 tests
 
 ## Milestone 4 — Observability (Prometheus, Grafana, SLIs/SLOs & Alerts)
 - [ ] Micrometer custom metrics for latency SLIs (`p50`/`p95`/`p99`), lag/outbox depth, failure/retry/DLQ/circuit metrics

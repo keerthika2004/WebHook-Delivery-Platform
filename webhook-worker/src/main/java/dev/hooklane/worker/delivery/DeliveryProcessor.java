@@ -4,6 +4,7 @@ import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import dev.hooklane.common.kafka.WebhookTopics;
 import dev.hooklane.common.model.AttemptOutcome;
+import dev.hooklane.common.model.DeliveryEventUpdate;
 import dev.hooklane.common.model.DeliveryJob;
 import dev.hooklane.common.model.DeliveryStatus;
 import dev.hooklane.worker.config.WorkerProperties;
@@ -35,6 +36,7 @@ public class DeliveryProcessor {
     private final RedisTokenBucketRateLimiter rateLimiter;
     private final EndpointBulkhead bulkhead;
     private final WorkerProperties properties;
+    private final DeliveryEventPublisher eventPublisher;
 
     public DeliveryProcessor(
             WorkerRepository workerRepository,
@@ -44,7 +46,8 @@ public class DeliveryProcessor {
             RedisCircuitBreaker circuitBreaker,
             RedisTokenBucketRateLimiter rateLimiter,
             EndpointBulkhead bulkhead,
-            WorkerProperties properties
+            WorkerProperties properties,
+            DeliveryEventPublisher eventPublisher
     ) {
         this.workerRepository = workerRepository;
         this.dispatcher = dispatcher;
@@ -54,6 +57,7 @@ public class DeliveryProcessor {
         this.rateLimiter = rateLimiter;
         this.bulkhead = bulkhead;
         this.properties = properties;
+        this.eventPublisher = eventPublisher;
     }
 
     public HttpWebhookDispatcher.DispatchResult process(DeliveryJob job) {
@@ -115,6 +119,7 @@ public class DeliveryProcessor {
                     job.deliveryId(), DeliveryStatus.SUCCEEDED, attemptNumber, null,
                     result.httpStatus(), null, finishedAt
             );
+            publishUpdate(job, DeliveryStatus.SUCCEEDED, AttemptOutcome.SUCCEEDED, result.httpStatus(), attemptNumber, result.latencyMs(), null, finishedAt);
             return result;
         }
 
@@ -167,6 +172,7 @@ public class DeliveryProcessor {
                     nextRetryAt, httpStatus, errorMessage, now
             );
             publishToTopic(retryTopic, job.endpointId().toString(), serializeJob(nextJob));
+            publishUpdate(job, DeliveryStatus.RETRYING, outcome, httpStatus, attemptNumber, latencyMs, errorMessage, now);
             log.info("Routed delivery {} (attempt={}) to {} (nextRetryAt={})",
                     job.deliveryId(), attemptNumber, retryTopic, nextRetryAt);
         } else {
@@ -175,6 +181,7 @@ public class DeliveryProcessor {
                     null, httpStatus, errorMessage, now
             );
             publishToTopic(WebhookTopics.DELIVERIES_DLT, job.endpointId().toString(), serializeJob(job));
+            publishUpdate(job, DeliveryStatus.DEAD, outcome, httpStatus, attemptNumber, latencyMs, errorMessage, now);
             log.warn("Delivery {} exhausted all {} retry tiers; moved to DLT",
                     job.deliveryId(), WebhookTopics.MAX_RETRY_TIERS);
         }
@@ -200,7 +207,33 @@ public class DeliveryProcessor {
                 null, httpStatus, errorMessage, now
         );
         publishToTopic(WebhookTopics.DELIVERIES_DLT, job.endpointId().toString(), serializeJob(job));
+        publishUpdate(job, DeliveryStatus.DEAD, outcome, httpStatus, attemptNumber, latencyMs, errorMessage, now);
         return new HttpWebhookDispatcher.DispatchResult(outcome, httpStatus, latencyMs, snippet, errorMessage);
+    }
+
+    private void publishUpdate(
+            DeliveryJob job,
+            DeliveryStatus status,
+            AttemptOutcome outcome,
+            Integer httpStatus,
+            int attemptNumber,
+            long latencyMs,
+            String errorMessage,
+            Instant timestamp
+    ) {
+        eventPublisher.publish(new DeliveryEventUpdate(
+                job.applicationId(),
+                job.deliveryId(),
+                job.eventId(),
+                job.endpointId(),
+                status,
+                outcome,
+                httpStatus,
+                attemptNumber,
+                latencyMs,
+                errorMessage,
+                timestamp
+        ));
     }
 
     protected void publishToTopic(String topic, String key, String payload) {

@@ -3,6 +3,7 @@ package dev.hooklane.api.web;
 import dev.hooklane.api.domain.DomainRecords.EndpointRecord;
 import dev.hooklane.api.security.ApiKeyAuthFilter;
 import dev.hooklane.api.service.EndpointService;
+import dev.hooklane.api.service.RootCauseAnalysisService;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
@@ -44,6 +45,9 @@ public class EndpointController {
     ) {
     }
 
+    public record RotateSecretRequest(Integer gracePeriodHours) {
+    }
+
     public record EndpointResponse(
             UUID id,
             String url,
@@ -75,9 +79,11 @@ public class EndpointController {
     }
 
     private final EndpointService endpointService;
+    private final RootCauseAnalysisService rcaService;
 
-    public EndpointController(EndpointService endpointService) {
+    public EndpointController(EndpointService endpointService, RootCauseAnalysisService rcaService) {
         this.endpointService = endpointService;
+        this.rcaService = rcaService;
     }
 
     @PostMapping
@@ -117,6 +123,24 @@ public class EndpointController {
                 body.rateLimitPerSec(), body.maxConcurrency(), body.eventTypes()
         );
         return EndpointResponse.from(updated, false);
+    }
+
+    @PostMapping("/{id}/rotate-secret")
+    public EndpointResponse rotateSecret(
+            HttpServletRequest request,
+            @PathVariable UUID id,
+            @RequestBody(required = false) RotateSecretRequest body
+    ) {
+        UUID appId = (UUID) request.getAttribute(ApiKeyAuthFilter.ATTR_APPLICATION_ID);
+        Integer graceHours = body == null ? null : body.gracePeriodHours();
+        EndpointRecord rotated = endpointService.rotateSecret(appId, id, graceHours);
+        return EndpointResponse.from(rotated, true);
+    }
+
+    @PostMapping("/{id}/diagnose")
+    public RootCauseAnalysisService.DiagnosisResult diagnose(HttpServletRequest request, @PathVariable UUID id) {
+        UUID appId = (UUID) request.getAttribute(ApiKeyAuthFilter.ATTR_APPLICATION_ID);
+        return rcaService.diagnoseEndpoint(appId, id);
     }
 
     @DeleteMapping("/{id}")
