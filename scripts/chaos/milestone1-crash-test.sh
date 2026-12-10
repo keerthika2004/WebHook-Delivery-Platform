@@ -2,6 +2,8 @@
 # Milestone 1 Exit Test: Zero-Loss Worker Crash Test (repeated kill -9 under live load)
 # Usage: ./scripts/chaos/milestone1-crash-test.sh [total_events] [kill_rounds]
 set -euo pipefail
+export NO_PROXY="${NO_PROXY:+${NO_PROXY},}localhost,127.0.0.1"
+export no_proxy="${no_proxy:+${no_proxy},}localhost,127.0.0.1"
 
 API_URL="${API_URL:-http://localhost:8080}"
 RECEIVER_URL="${RECEIVER_URL:-http://localhost:8089}"

@@ -2,6 +2,7 @@ package dev.hooklane.worker.resilience;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.data.redis.core.script.DefaultRedisScript;
 import org.springframework.stereotype.Component;
@@ -92,6 +93,7 @@ public class RedisCircuitBreaker {
     private final long windowSeconds;
     private final long cooldownSeconds;
 
+    @Autowired
     public RedisCircuitBreaker(StringRedisTemplate redisTemplate) {
         this(redisTemplate, DEFAULT_FAILURE_THRESHOLD, DEFAULT_WINDOW_SECONDS, DEFAULT_COOLDOWN_SECONDS);
     }

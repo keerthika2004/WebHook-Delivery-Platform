@@ -2,6 +2,7 @@ package dev.hooklane.worker.delivery;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.event.ContextClosedEvent;
 import org.springframework.context.event.EventListener;
 import org.springframework.kafka.config.KafkaListenerEndpointRegistry;
@@ -28,6 +29,7 @@ public class GracefulShutdownCoordinator {
     private final AtomicBoolean shuttingDown = new AtomicBoolean(false);
     private final Object drainLock = new Object();
 
+    @Autowired
     public GracefulShutdownCoordinator(KafkaListenerEndpointRegistry listenerRegistry) {
         this(listenerRegistry, Duration.ofSeconds(75));
     }

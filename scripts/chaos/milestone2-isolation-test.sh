@@ -1,6 +1,8 @@
 #!/usr/bin/env bash
 # Milestone 2 Exit Test: Noisy-Neighbor / Hanging Endpoint Isolation + Flaky Endpoint Recovery
 set -euo pipefail
+export NO_PROXY="${NO_PROXY:+${NO_PROXY},}localhost,127.0.0.1"
+export no_proxy="${no_proxy:+${no_proxy},}localhost,127.0.0.1"
 
 API_URL="${API_URL:-http://localhost:8080}"
 HEALTHY_RECEIVER="${HEALTHY_RECEIVER:-http://localhost:8089}"

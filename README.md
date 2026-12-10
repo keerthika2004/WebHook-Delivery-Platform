@@ -98,8 +98,13 @@ kubectl apply -k k8s/
   - `webhook-api`: **90.2%** line coverage
   - `webhook-worker`: **86.0%** line coverage
   - **Overall:** **88.8%** line coverage (CI enforces >= 85% per module in `.github/workflows/ci-cd.yml`)
-- **Milestone 1 — Zero-Loss Worker Crash Test:** `./scripts/chaos/milestone1-crash-test.sh`
-- **Milestone 2 — Noisy-Neighbor / Hanging Endpoint Isolation:** `./scripts/chaos/milestone2-isolation-test.sh`
+- **Live End-to-End Docker Stack Verification (Postgres 16 + Redis 7 + Kafka 3.9 + Prometheus + Grafana):**
+  - **Post-Deploy Smoke Test (`./scripts/smoke-test.sh`):** PASS — verified API health, Prometheus `hooklane_outbox_pending`, and HMAC-signed delivery.
+  - **Zero-Downtime Secret Rotation:** PASS — dual signatures verified seamlessly against both old and new secrets during grace window (`0` invalid signatures).
+  - **RCA Diagnosis + Redis Cache:** PASS — cold call diagnosed HTTP 401 (`source=RULE_BASED, cached=false`); repeat call served from Redis (`cached=true`).
+  - **DLQ Replay:** PASS — `DEAD` delivery replayed (`replayOfId` tracked, monotonic `seq`) and delivered cleanly upon receiver recovery.
+  - **Milestone 1 — Zero-Loss Worker Crash Test (`./scripts/chaos/milestone1-crash-test.sh 100 5`):** PASS — `100/100` unique deliveries, `0` lost events, `0` invalid signatures across 5 `kill -9` crashes.
+  - **Milestone 2 — Noisy-Neighbor Isolation (`./scripts/chaos/milestone2-isolation-test.sh 50`):** PASS — `50/50` healthy deliveries completed while 50 concurrent 30s `HANG` deliveries were isolated by timeouts, bulkhead, and Redis circuit breaker.
 - **Milestone 6 — k6 Throughput & KEDA Spike Benchmarks:**
   - `API_KEY=<key> k6 run scripts/load/k6-throughput-benchmark.js` (targets `1,200+ events/sec`, `p95 < 110ms`)
   - `API_KEY=<key> k6 run scripts/load/k6-keda-spike.js`
