@@ -10,8 +10,6 @@
         <version>0.1.0-SNAPSHOT</version>
     </parent>
 
-    <!-- Fake customer house for testing: can behave OK, SLOW, FLAKY, HANG, or return fixed HTTP codes,
-         and verifies signatures + counts unique vs duplicate webhooks. -->
     <artifactId>chaos-receiver</artifactId>
     <name>Hooklane :: Chaos Receiver</name>
 
@@ -20,5 +18,28 @@
             <groupId>dev.hooklane</groupId>
             <artifactId>webhook-common</artifactId>
         </dependency>
+        <dependency>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-starter-web</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-starter-actuator</artifactId>
+        </dependency>
+
+        <dependency>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-starter-test</artifactId>
+            <scope>test</scope>
+        </dependency>
     </dependencies>
+
+    <build>
+        <plugins>
+            <plugin>
+                <groupId>org.springframework.boot</groupId>
+                <artifactId>spring-boot-maven-plugin</artifactId>
+            </plugin>
+        </plugins>
+    </build>
 </project>

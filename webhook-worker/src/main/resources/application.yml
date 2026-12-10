@@ -1,0 +1,65 @@
+server:
+  port: ${PORT:8081}
+  shutdown: graceful
+
+spring:
+  application:
+    name: webhook-worker
+  threads:
+    virtual:
+      enabled: true
+  lifecycle:
+    timeout-per-shutdown-phase: 90s
+  datasource:
+    url: ${POSTGRES_URL:jdbc:postgresql://localhost:5434/hooklane}
+    username: ${POSTGRES_USER:hooklane}
+    password: ${POSTGRES_PASSWORD:hooklane}
+    hikari:
+      maximum-pool-size: ${DB_MAX_POOL_SIZE:20}
+  data:
+    redis:
+      host: ${REDIS_HOST:localhost}
+      port: ${REDIS_PORT:6380}
+  kafka:
+    bootstrap-servers: ${KAFKA_BOOTSTRAP_SERVERS:localhost:9092}
+    producer:
+      acks: all
+      retries: 5
+      properties:
+        enable.idempotence: true
+      key-serializer: org.apache.kafka.common.serialization.StringSerializer
+      value-serializer: org.apache.kafka.common.serialization.StringSerializer
+    consumer:
+      group-id: ${hooklane.worker.consumer-group:hooklane-workers}
+      auto-offset-reset: earliest
+      enable-auto-commit: false
+      max-poll-records: ${KAFKA_MAX_POLL_RECORDS:50}
+      key-deserializer: org.apache.kafka.common.serialization.StringDeserializer
+      value-deserializer: org.apache.kafka.common.serialization.StringDeserializer
+      properties:
+        max.poll.interval.ms: ${KAFKA_MAX_POLL_INTERVAL_MS:300000}
+        session.timeout.ms: 30000
+    listener:
+      ack-mode: manual_immediate
+      concurrency: ${KAFKA_LISTENER_CONCURRENCY:4}
+
+hooklane:
+  worker:
+    consumer-group: ${KAFKA_CONSUMER_GROUP:hooklane-workers}
+    connect-timeout-ms: ${WEBHOOK_CONNECT_TIMEOUT_MS:2000}
+    response-timeout-ms: ${WEBHOOK_RESPONSE_TIMEOUT_MS:5000}
+    max-total-connections: ${WEBHOOK_MAX_TOTAL_CONN:200}
+    max-connections-per-route: ${WEBHOOK_MAX_CONN_PER_ROUTE:10}
+    allow-private-webhook-urls: ${ALLOW_PRIVATE_WEBHOOK_URLS:false}
+    response-snippet-max-bytes: 1024
+    default-max-concurrency-per-endpoint: 10
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info,metrics,prometheus
+  endpoint:
+    health:
+      probes:
+        enabled: true

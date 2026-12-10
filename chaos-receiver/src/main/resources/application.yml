@@ -1,0 +1,15 @@
+server:
+  port: ${PORT:8089}
+
+spring:
+  application:
+    name: chaos-receiver
+  threads:
+    virtual:
+      enabled: true
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info,metrics

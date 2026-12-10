@@ -14,11 +14,11 @@
 - [x] Unit tests for `webhook-common`
 
 ## Milestone 1 — Ingestion API, Transactional Outbox & Core Delivery Worker
-- [ ] `webhook-api`: API key auth + Redis cache, Application/Endpoint/Event/Delivery REST APIs
-- [ ] `webhook-api`: Atomic Postgres transaction (`events` + `deliveries` + `outbox`) + `FOR UPDATE SKIP LOCKED` Outbox Relay + outbox cleanup job
-- [ ] `webhook-worker`: Manual-ack Kafka consumer, poison-pill guard to DLT, Virtual Threads HTTP/5 dispatcher, attempt logging
-- [ ] `chaos-receiver`: Controllable mock receiver (`OK`, `SLOW`, `FLAKY`, `HANG`, fixed status) with HMAC verification & dedup counters
-- [ ] Milestone 1 tests & zero-loss crash test script
+- [x] `webhook-api`: API key auth + Redis cache, Application/Endpoint/Event/Delivery REST APIs
+- [x] `webhook-api`: Atomic Postgres transaction (`events` + `deliveries` + `outbox`) + `FOR UPDATE SKIP LOCKED` Outbox Relay + outbox cleanup job
+- [x] `webhook-worker`: Manual-ack Kafka consumer, poison-pill guard to DLT, Virtual Threads HTTP/5 dispatcher, attempt logging
+- [x] `chaos-receiver`: Controllable mock receiver (`OK`, `SLOW`, `FLAKY`, `HANG`, fixed status) with HMAC verification & dedup counters
+- [x] Milestone 1 tests & zero-loss crash test script
 
 ## Milestone 2 — Fault Isolation, Non-Blocking Retries, Circuit Breaker & DLQ Replay
 - [ ] Per-endpoint bulkheading (concurrency semaphore + connection pool limits + strict timeouts)
